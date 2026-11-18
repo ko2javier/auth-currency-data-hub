@@ -1,7 +1,7 @@
 # Auth Service — KO2 Platform
 
 ![Java](https://img.shields.io/badge/Java-21-orange?logo=openjdk)
-![Spring Boot](https://img.shields.io/badge/Spring_Boot-3.3.5-6DB33F?logo=springboot&logoColor=white)
+![Spring Boot](https://img.shields.io/badge/Spring_Boot-3.5.16-6DB33F?logo=springboot&logoColor=white)
 ![JWT](https://img.shields.io/badge/JWT-HS256-black?logo=jsonwebtokens)
 ![Docker](https://img.shields.io/badge/Docker-deployed-2496ED?logo=docker&logoColor=white)
 ![License](https://img.shields.io/badge/license-MIT-blue)
@@ -50,7 +50,7 @@ POST /auth/validate  ← called by the Gateway on every request
 | | |
 |---|---|
 | Runtime | Java 21 |
-| Framework | Spring Boot 3.3.5 |
+| Framework | Spring Boot 3.5.16 |
 | Security | Spring Security + JJWT (HS256) + BCrypt |
 | Database | Spring Data JPA + MySQL (Aiven) |
 | Token blacklist | Redis 7.2 (self-hosted, same Docker network) |
