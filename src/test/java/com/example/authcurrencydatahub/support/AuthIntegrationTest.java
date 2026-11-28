@@ -6,7 +6,7 @@ import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.MySQLContainer;
+import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
 /**
@@ -20,15 +20,20 @@ import org.testcontainers.utility.DockerImageName;
  * faltaba el junit-platform-launcher en build.gradle, asi que Gradle moria
  * antes de entrar en ninguna clase.
  *
- * <p><b>MySQL y Redis son de verdad, en contenedores.</b> MySQL porque el login
+ * <p><b>Postgres y Redis son de verdad, en contenedores.</b> La base porque el login
  * lee el usuario y sus roles con JPA (una relacion ManyToMany que con un mock
  * no se ejecuta). Redis porque el logout escribe la lista negra que despues lee
  * el gateway: es el contrato entre los dos servicios, y con un mock se estaria
  * comprobando que el mock guarda lo que se le dice.
  *
- * <p><b>No hace falta un schema.sql</b>, a diferencia de pharma_back_py: este
- * servicio va con ddl-auto=update, asi que Hibernate crea las tres tablas
- * (users, roles, users_roles) en el MySQL del contenedor al arrancar.
+ * <p><b>El Postgres arranca con db/schema-postgres.sql</b>, el fichero con el
+ * que se creo la base de produccion, y es la misma version (18.7).
+ *
+ * <p>ANTES (hasta el 2026-11-28, con MySQL): "No hace falta un schema.sql, a
+ * diferencia de pharma_back_py: este servicio va con ddl-auto=update, asi que
+ * Hibernate crea las tres tablas". Con MySQL era cierto. En Postgres Hibernate
+ * las crearia sin la collation que hace que el login de 'Admin' encuentre a
+ * 'admin', y los tests pasarian contra una base que no es la de produccion.
  *
  * <p><b>Kafka no se levanta.</b> El servicio solo produce eventos (no hay
  * ningun @KafkaListener), asi que el contexto arranca sin broker. El productor
@@ -52,15 +57,16 @@ public abstract class AuthIntegrationTest {
      */
     protected static final String SECRETO = "secreto-de-test-con-mas-de-32-bytes!!";
 
-    private static final MySQLContainer<?> MYSQL =
-            new MySQLContainer<>(DockerImageName.parse("mysql:8.0"));
+    private static final PostgreSQLContainer<?> POSTGRES =
+            new PostgreSQLContainer<>(DockerImageName.parse("postgres:18.7-alpine"))
+                    .withInitScript("db/schema-postgres.sql");
 
     private static final GenericContainer<?> REDIS =
             new GenericContainer<>(DockerImageName.parse("redis:7-alpine"))
                     .withExposedPorts(6379);
 
     static {
-        MYSQL.start();
+        POSTGRES.start();
         REDIS.start();
     }
 
@@ -70,9 +76,9 @@ public abstract class AuthIntegrationTest {
 
     @DynamicPropertySource
     static void propiedades(DynamicPropertyRegistry registro) {
-        registro.add("DB_URL", MYSQL::getJdbcUrl);
-        registro.add("DB_USERNAME", MYSQL::getUsername);
-        registro.add("DB_PASSWORD", MYSQL::getPassword);
+        registro.add("DB_URL", POSTGRES::getJdbcUrl);
+        registro.add("DB_USERNAME", POSTGRES::getUsername);
+        registro.add("DB_PASSWORD", POSTGRES::getPassword);
         registro.add("REDIS_URL", () -> "redis://" + REDIS.getHost() + ":" + REDIS.getFirstMappedPort());
         registro.add("JWT_SECRET", () -> SECRETO);
         // Solo lo usa springdoc para pintar la URL del servidor en el Swagger.

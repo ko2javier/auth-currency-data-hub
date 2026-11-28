@@ -23,14 +23,15 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-security'
 
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
-    // Tests de integracion (2026-10-18): un MySQL y un Redis de verdad en
+    // Tests de integracion (2026-10-18): una base y un Redis de verdad en
     // contenedores. Las versiones las fija el BOM de Spring Boot. Kafka NO va:
     // este servicio solo produce eventos (no hay ningun @KafkaListener), asi
     // que el contexto arranca sin broker, y en los tests el productor se
     // sustituye por un doble.
     testImplementation 'org.testcontainers:testcontainers'
     testImplementation 'org.testcontainers:junit-jupiter'
-    testImplementation 'org.testcontainers:mysql'
+    // ANTES (hasta el 2026-11-28): testImplementation 'org.testcontainers:mysql'
+    testImplementation 'org.testcontainers:postgresql'
     // Cliente HTTP de los tests. Sin esto, TestRestTemplate usa
     // HttpURLConnection del JDK, que NO puede reintentar un POST cuando el
     // servidor contesta 401 ("cannot retry due to server authentication, in
@@ -51,8 +52,11 @@ dependencies {
 
     implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
 
-    // Conector de MySQL
-    runtimeOnly 'com.mysql:mysql-connector-j'
+    // Driver de Postgres (desde el 2026-11-28; la version la fija el BOM).
+    // ANTES, con la base en el MySQL de Aiven:
+    //     // Conector de MySQL
+    //     runtimeOnly 'com.mysql:mysql-connector-j'
+    runtimeOnly 'org.postgresql:postgresql'
 
     // Seguridad para encriptar contraseñas (BCrypt)
     implementation 'org.springframework.boot:spring-boot-starter-security'

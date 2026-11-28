@@ -16,7 +16,7 @@ Authentication microservice responsible for user login, token issuance, logout w
 
 - Issues signed JWT tokens on login (HS256, configurable expiry)
 - Stores token blacklist in Redis on logout — tokens self-expire without cron jobs
-- Validates credentials against MySQL with BCrypt password hashing
+- Validates credentials against PostgreSQL with BCrypt password hashing
 - Exposes roles (`ROLE_USER`, `ROLE_ADMIN`) for downstream authorization
 
 ## Auth flow
@@ -52,10 +52,10 @@ POST /auth/validate  ← called by the Gateway on every request
 | Runtime | Java 21 |
 | Framework | Spring Boot 3.5.16 |
 | Security | Spring Security + JJWT (HS256) + BCrypt |
-| Database | Spring Data JPA + MySQL (Aiven) |
+| Database | Spring Data JPA + PostgreSQL 18 (self-hosted on the VPS, its own database and role; MySQL on Aiven until November 2026) |
 | Token blacklist | Redis 7.2 (self-hosted, same Docker network) |
 | Docs | SpringDoc OpenAPI 3 (Swagger UI) |
-| Tests | JUnit 5 + Testcontainers (real MySQL and Redis) — 9 integration tests |
+| Tests | JUnit 5 + Testcontainers (real PostgreSQL and Redis) — 11 integration tests |
 | Build | Gradle |
 | Deploy | GitHub Actions → ghcr.io → Hetzner VPS, pinned by commit SHA |
 
@@ -63,7 +63,7 @@ POST /auth/validate  ← called by the Gateway on every request
 
 **Secret management:** JWT secret is injected via `@Value("${jwt.secret}")` from environment variables — never hardcoded.
 
-**Token blacklist in Redis, not MySQL:** On every authenticated request the Gateway checks Redis (~1 ms) rather than querying the database. Redis key expiry mirrors token TTL so the blacklist is self-cleaning.
+**Token blacklist in Redis, not the database:** On every authenticated request the Gateway checks Redis (~1 ms) rather than querying the database. Redis key expiry mirrors token TTL so the blacklist is self-cleaning.
 
 **Logout and the gateway share a Redis key, not an API.** `logout` writes the token (without the `Bearer ` prefix) with a TTL equal to its remaining lifetime; the gateway only asks `hasKey(token)`. If either side changed the key shape the revoked token would keep working, with no error in either service — so a test pins the exact key, value and TTL.
 
@@ -75,7 +75,7 @@ POST /auth/validate  ← called by the Gateway on every request
 ./gradlew test            # 9 tests, ~1 min
 ```
 
-They need Docker: a **real MySQL and a real Redis** run in containers (Testcontainers). The login reads the user and its roles through a JPA many-to-many that a mock would never execute, and the logout writes the blacklist the gateway reads — the contract between the two services — so neither is mocked. Tables are created by Hibernate (`ddl-auto=update`), so there is no schema file to keep in sync. Kafka is not started: this service only produces events, and the producer is replaced by a test double.
+They need Docker: a **real PostgreSQL and a real Redis** run in containers (Testcontainers). The login reads the user and its roles through a JPA many-to-many that a mock would never execute, and the logout writes the blacklist the gateway reads — the contract between the two services — so neither is mocked. The database starts from `src/main/resources/db/schema-postgres.sql`, the same file the production database was created from, on the production version (18.7). Hibernate (`ddl-auto=update`) could create the tables, but not the ICU collation that keeps MySQL's behaviour: logging in as `Admin` finds the user `admin`, and the two cannot coexist. Two tests pin it and fail without the collation. Kafka is not started: this service only produces events, and the producer is replaced by a test double.
 
 What they pin: the claims inside the issued token (subject, roles, one-hour expiry), the client IP taken from `X-Forwarded-For` for the login event, the same response for a wrong password and an unknown user, and the exact blacklist entry written by logout.
 
@@ -86,7 +86,7 @@ CI runs them on every push to `master` **before** anything is built or deployed.
 ## Deployment
 
 ```
-push to master ──▶ tests          9 tests, real MySQL + Redis via Testcontainers
+push to master ──▶ tests          11 tests, real PostgreSQL + Redis via Testcontainers
                      └──▶ build   image to ghcr.io, tagged `latest` and the commit SHA
                             └──▶ deploy   SSH: pull that SHA, restart, wait for 200
 ```

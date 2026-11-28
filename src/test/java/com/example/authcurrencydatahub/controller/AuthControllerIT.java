@@ -13,6 +13,7 @@ import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -24,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -55,8 +57,8 @@ class AuthControllerIT extends AuthIntegrationTest {
     /**
      * Cada test parte de un unico usuario con ROLE_USER. Con JdbcTemplate y no
      * con repositorios porque no hay RoleRepository: los roles solo existen
-     * como tabla. Los nombres de tablas y columnas son los que crea
-     * ddl-auto=update a partir de User y Role.
+     * como tabla. Los nombres de tablas y columnas son los de
+     * db/schema-postgres.sql (los mismos que crearia ddl-auto=update).
      */
     @BeforeEach
     void unUsuarioConSuRol() {
@@ -67,7 +69,8 @@ class AuthControllerIT extends AuthIntegrationTest {
     }
 
     private void crearUsuario(String usuario, String clave, boolean habilitado) {
-        jdbc.update("INSERT IGNORE INTO roles (name) VALUES ('ROLE_USER')");
+        // ANTES (MySQL): INSERT IGNORE INTO roles (name) VALUES ('ROLE_USER')
+        jdbc.update("INSERT INTO roles (name) VALUES ('ROLE_USER') ON CONFLICT (name) DO NOTHING");
         Long rol = jdbc.queryForObject("SELECT id FROM roles WHERE name = 'ROLE_USER'", Long.class);
         // El hash lo hace el MISMO PasswordEncoder que usa el login (BCrypt), asi
         // que si alguien cambiara el algoritmo, este test lo notaria.
@@ -107,6 +110,27 @@ class AuthControllerIT extends AuthIntegrationTest {
     // -------------------------------------------------------------------
     // Login
     // -------------------------------------------------------------------
+    /**
+     * 2026-11-28, con el paso de MySQL a Postgres. En MySQL la columna era
+     * utf8mb4_0900_ai_ci y el login de 'JABIER' encontraba a 'jabier'; en
+     * Postgres eso solo pasa por la collation de db/schema-postgres.sql. Sin
+     * ella, este test da 401. Es ademas la prueba de que el driver JDBC no
+     * tumba la collation al mandar el parametro (con asyncpg, en
+     * pharma_back_py, citext SI se la saltaba).
+     */
+    @Test
+    void el_login_no_distingue_mayusculas_en_el_usuario_como_en_mysql() {
+        ResponseEntity<String> r = login(USUARIO.toUpperCase(), CLAVE, null);
+
+        assertThat(r.getStatusCode()).isEqualTo(HttpStatus.OK);
+    }
+
+    @Test
+    void no_pueden_existir_dos_usuarios_que_solo_difieren_en_mayusculas() {
+        assertThatThrownBy(() -> crearUsuario(USUARIO.toUpperCase(), "otra", true))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
     @Test
     void un_login_correcto_devuelve_un_token_con_el_usuario_y_sus_roles() throws Exception {
         ResponseEntity<String> r = login(USUARIO, CLAVE, null);
