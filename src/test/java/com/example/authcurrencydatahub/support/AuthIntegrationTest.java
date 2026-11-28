@@ -2,7 +2,7 @@ package com.example.authcurrencydatahub.support;
 
 import com.example.authcurrencydatahub.kafka.KafkaEventProducer;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.GenericContainer;
@@ -71,7 +71,7 @@ public abstract class AuthIntegrationTest {
     }
 
     /** Ver el comentario de la clase: sustituye al productor de verdad. */
-    @MockBean
+    @MockitoBean
     protected KafkaEventProducer kafkaEventProducer;
 
     @DynamicPropertySource
